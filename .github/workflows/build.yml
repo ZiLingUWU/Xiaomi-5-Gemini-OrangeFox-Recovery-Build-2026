@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir fox
           cd fox
-          repo init -u https://gitlab.com/OrangeFox/Manifest.git -b fox_11.1 --depth=1
+          repo init -u https://gitlab.com/OrangeFox/Manifest.git -b fox_11.0 --depth=1
 
       # 第五步：同步源码（只拉当前分支，用 4 个线程，防止网络限制）
       - name: Sync source
