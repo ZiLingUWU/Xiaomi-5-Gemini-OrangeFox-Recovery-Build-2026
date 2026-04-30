@@ -1,0 +1,72 @@
+name: OrangeFox Recovery Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      # 第一步：释放磁盘空间（避免同步时磁盘不足）
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
+          sudo apt clean
+
+      # 第二步：安装编译所必需的全部依赖
+      - name: Prepare environment
+        run: |
+          sudo apt update
+          sudo apt install -y git aria2 python3 curl openjdk-8-jdk \
+            libncurses5 libncurses5-dev libssl-dev flex bison \
+            libxml2-utils xsltproc unzip ccache bc
+
+      # 第三步：安装 repo 工具
+      - name: Install repo tool
+        run: |
+          mkdir -p ~/bin
+          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+x ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      # 第四步：初始化 OrangeFox 源码（浅克隆，只取最新提交）
+      - name: Initialize source
+        run: |
+          mkdir fox
+          cd fox
+          repo init -u https://github.com/OrangeFoxRecovery/manifest.git -b fox_11.1 --depth=1
+
+      # 第五步：同步源码（只拉当前分支，用 4 个线程，防止网络限制）
+      - name: Sync source
+        run: |
+          cd fox
+          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags
+
+      # 第六步：克隆小米 5 设备树（Android 11 适配）
+      - name: Clone device tree
+        run: |
+          cd fox
+          git clone https://github.com/kapmino269/device_xiaomi_gemini.git device/xiaomi/gemini -b ofox
+
+      # 第七步：克隆小米 5 内核（LineageOS 官方，lineage-18.1 分支，对应 Android 11）
+      - name: Clone kernel
+        run: |
+          cd fox
+          git clone https://github.com/LineageOS/android_kernel_xiaomi_msm8996.git kernel/xiaomi/msm8996 -b lineage-18.1
+
+      # 第八步：开始编译 Recovery 镜像
+      - name: Build recovery
+        run: |
+          cd fox
+          source build/envsetup.sh
+          export ALLOW_MISSING_DEPENDENCIES=true
+          lunch omni_gemini-eng
+          mka recoveryimage
+
+      # 第九步：上传编译好的镜像文件
+      - name: Upload recovery
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-gemini
+          path: fox/out/target/product/gemini/*.img
